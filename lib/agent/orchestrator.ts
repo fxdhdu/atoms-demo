@@ -26,13 +26,24 @@ import { byteLength, formatBytes, isAbortError, lineCount, sleep } from "../util
 import { getEngineConfig } from "./config";
 import { buildFallbackBrief, buildFallbackResult, isFallbackProject, planFallbackTurn } from "./fallback/engine";
 import { chatJSON } from "./llm";
+import { applyEdits, changedPaths } from "./patch";
 import {
+  ALEX_PATCH_SYSTEM_PROMPT,
   ALEX_SYSTEM_PROMPT,
   MIKE_SYSTEM_PROMPT,
+  buildAlexPatchUserPrompt,
   buildAlexUserPrompt,
   buildMikeUserPrompt,
 } from "./prompts";
-import { alexResultSchema, briefSchema, sanitizeAlexResult, sanitizeBrief } from "./schemas";
+import {
+  alexPatchSchema,
+  alexResultSchema,
+  briefSchema,
+  sanitizeAlexPatchResult,
+  sanitizeAlexResult,
+  sanitizeBrief,
+  type AlexPatchResult,
+} from "./schemas";
 
 type RunMode = "llm" | "fallback";
 
@@ -292,6 +303,78 @@ export async function executeRun(claimed: ClaimedRun, signal: AbortSignal): Prom
     } else {
       let repairNotes: string | null = null;
       let lastError: unknown = null;
+
+      // 1) Incremental edits first: SEARCH/REPLACE patches are fast and cannot
+      // truncate on large existing files.
+      if (existingFiles) {
+        for (let attempt = 1; attempt <= 2 && !result; attempt += 1) {
+          try {
+            const res = await chatJSON<AlexPatchResult>({
+              system: ALEX_PATCH_SYSTEM_PROMPT,
+              user: buildAlexPatchUserPrompt({
+                brief,
+                userMessage: claimed.triggerContent,
+                files: existingFiles,
+                recentVersions,
+                resumed,
+                completedSteps,
+                repairNotes,
+              }),
+              schema: alexPatchSchema,
+              signal,
+              temperature: 0.2,
+            });
+            const patch = sanitizeAlexPatchResult(res.data);
+            const applied = applyEdits(existingFiles, patch.edits);
+            if (!applied.ok) {
+              lastError = new Error(`修改未能应用：${applied.issues.join("；")}`);
+              repairNotes = applied.issues.map((issue) => `- ${issue}`).join("\n");
+              continue;
+            }
+            const check = checkGeneratedFiles(applied.files);
+            if (!check.ok) {
+              lastError = new Error(`修改后校验未通过：${check.issues.join("；")}`);
+              repairNotes = check.issues.map((issue) => `- ${issue}`).join("\n");
+              continue;
+            }
+            const changed = changedPaths(existingFiles, applied.files);
+            if (changed.length === 0) {
+              lastError = new Error("修改没有产生任何变化");
+              repairNotes = "- 上一次 edits 没有带来任何变化，请确保 replace 与原文不同，并真正完成用户的要求。";
+              continue;
+            }
+            result = {
+              versionName: patch.versionName,
+              summary: patch.summary,
+              files: applied.files,
+            };
+            await addToolCall({
+              runId,
+              stepId,
+              tool: "generate_code",
+              label: "修改代码",
+              summary: `补丁 ${applied.applied} 处 · 改动 ${changed.join("、")} · ${res.meta.provider}/${res.meta.model} · 第 ${attempt} 次尝试 · ${res.meta.durationMs}ms`,
+              input: {
+                engine: res.meta.provider,
+                model: res.meta.model,
+                attempt,
+                mode: "patch",
+                edits: patch.edits.length,
+              },
+              output: { versionName: patch.versionName, changedFiles: changed, files: fileStats(applied.files) },
+            });
+          } catch (err) {
+            if (signal.aborted || isAbortError(err)) throw err;
+            lastError = err;
+            repairNotes = `上一次修改失败：${err instanceof Error ? err.message : String(err)}`;
+          }
+        }
+        if (!result) {
+          repairNotes = `${repairNotes ? `${repairNotes}\n` : ""}- 多次补丁修改失败，请改为返回三个文件的完整内容（完整文件模式）。`;
+        }
+      }
+
+      // 2) Full-file generation: first build, or fallback after failed patches.
       for (let attempt = 1; attempt <= 2 && !result; attempt += 1) {
         try {
           const res = await chatJSON<AlexResult>({
@@ -318,9 +401,9 @@ export async function executeRun(claimed: ClaimedRun, signal: AbortSignal): Prom
               runId,
               stepId,
               tool: "generate_code",
-              label: "生成代码",
+              label: existingFiles ? "重写代码" : "生成代码",
               summary: `${res.meta.provider}/${res.meta.model} · 第 ${attempt} 次尝试 · ${formatBytes(total)} · ${res.meta.durationMs}ms`,
-              input: { engine: res.meta.provider, model: res.meta.model, attempt },
+              input: { engine: res.meta.provider, model: res.meta.model, attempt, mode: "full" },
               output: { versionName: candidate.versionName, files: fileStats(candidate.files) },
             });
           } else {

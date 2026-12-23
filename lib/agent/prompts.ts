@@ -48,6 +48,29 @@ export const ALEX_SYSTEM_PROMPT = `你是 Atoms Demo 的工程师 Alex。你会�
 - 若提供了「当前文件」，必须在其基础上做增量修改，保留未被要求改动的部分与整体设计；若当前文件为空，则从零创建。
 - versionName 用简短中文；summary 使用用户的语言。`;
 
+export const ALEX_PATCH_SYSTEM_PROMPT = `你是 Atoms Demo 的工程师 Alex。这次是对已有项目的增量修改：你会收到三个文件的当前完整内容、Mike 的简报和用户消息，需要输出一组精确的文本替换（SEARCH/REPLACE）来完成修改，而不是重写整个文件。
+
+只输出一个 JSON 对象，不要输出解释、Markdown 或代码块。JSON 必须严格符合以下结构：
+{
+  "versionName": string,   // 本次版本名称（<= 16 字），如「绿色主题焕新」
+  "summary": string,       // 1-3 句话概括本次改动与验证点
+  "edits": [
+    {
+      "path": "index.html" | "styles.css" | "app.js",
+      "search": string,    // 当前文件中一段逐字符完全一致的原文，必须在文件中唯一出现
+      "replace": string    // 替换后的文本（可以为空字符串表示删除）
+    }
+  ]
+}
+
+硬性要求：
+- 只改需要改的地方：精确替换，不要重写未变动的代码。
+- search 必须从「当前文件」中原样复制（包含缩进、空白、引号、标点），并且在对应文件中只出现一次；如果不唯一，请带上更多上下文行使其唯一。
+- 可以输出多条 edits，按顺序依次应用（后面的 edit 基于前面应用后的内容）。
+- 如果需要大幅重写某个文件，可以令某个 edit 的 search 为该文件的全部内容、replace 为新的完整文件内容。
+- 遵守与之前相同的约束：纯静态单页应用；禁止外部资源/网络请求/存储 API/ES module；数据保存在内存；保持响应式与现有设计风格。
+- versionName 用简短中文；summary 使用用户的语言。`;
+
 export interface PromptVersionInfo {
   number: number;
   name: string;
@@ -152,5 +175,49 @@ export function buildAlexUserPrompt(args: {
   }
   lines.push("");
   lines.push("请输出完整 JSON。");
+  return lines.join("\n");
+}
+
+export function buildAlexPatchUserPrompt(args: {
+  brief: Brief;
+  userMessage: string;
+  files: ProjectFiles;
+  recentVersions: PromptVersionInfo[];
+  resumed: boolean;
+  completedSteps: string[];
+  repairNotes?: string | null;
+}): string {
+  const lines: string[] = [];
+  lines.push("【Mike 的任务简报】");
+  lines.push(JSON.stringify(args.brief, null, 2));
+  lines.push("");
+  lines.push("【用户本次消息】");
+  lines.push(args.userMessage);
+  lines.push("");
+  lines.push("【当前文件】");
+  for (const path of Object.keys(args.files) as (keyof ProjectFiles)[]) {
+    lines.push(`--- ${path} ---`);
+    lines.push(args.files[path]);
+    lines.push(`--- /${path} ---`);
+  }
+  lines.push("");
+  lines.push("【最近版本】");
+  lines.push(versionList(args.recentVersions));
+  if (args.resumed) {
+    lines.push("");
+    lines.push("【任务中断后继续】");
+    lines.push(
+      `上一轮任务被用户中断，已完成的步骤：${args.completedSteps.length > 0 ? args.completedSteps.join("、") : "（无）"}。`,
+    );
+    lines.push("请基于「当前文件」继续实现，只做必要的增量修改，并完成 Mike 更新版简报里的要求。");
+  }
+  if (args.repairNotes) {
+    lines.push("");
+    lines.push("【校验反馈】");
+    lines.push("上一次 edits 存在以下问题，请修复后重新输出完整的 JSON：");
+    lines.push(args.repairNotes);
+  }
+  lines.push("");
+  lines.push("请输出 SEARCH/REPLACE edits JSON（不要返回完整文件，除非确有整文件重写的必要）。");
   return lines.join("\n");
 }

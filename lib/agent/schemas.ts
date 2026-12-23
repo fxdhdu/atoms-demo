@@ -30,6 +30,32 @@ export const alexResultSchema = z.object({
   }),
 });
 
+/** Incremental edit result: SEARCH/REPLACE edits instead of full files. */
+export const alexPatchSchema = z.object({
+  versionName: z.string().min(1).max(40),
+  summary: z.string().min(1).max(800),
+  edits: z
+    .array(
+      z.object({
+        path: z.enum(["index.html", "styles.css", "app.js"]),
+        search: z.string().min(1).max(64000),
+        replace: z.string().max(64000),
+      }),
+    )
+    .min(1)
+    .max(24),
+});
+
+export type AlexPatchResult = z.infer<typeof alexPatchSchema>;
+
+export function sanitizeAlexPatchResult(result: AlexPatchResult): AlexPatchResult {
+  return {
+    versionName: result.versionName.trim().slice(0, 40) || "细节更新",
+    summary: result.summary.trim().slice(0, 800),
+    edits: result.edits,
+  };
+}
+
 export function sanitizeBrief(brief: Brief): Brief {
   const trim = (s: string, max: number) => s.trim().slice(0, max);
   const delegationRaw = trim(brief.delegation, 200) || "@Alex 负责实现";

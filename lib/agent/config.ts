@@ -49,8 +49,8 @@ export function getEngineConfig(): EngineConfig {
     provider === "anthropic"
       ? { baseUrl: "https://api.anthropic.com", model: "claude-opus-5", maxTokens: 16000 }
       : provider === "openai"
-        ? { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", maxTokens: 8000 }
-        : { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat", maxTokens: 8000 };
+        ? { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", maxTokens: 16000 }
+        : { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat", maxTokens: 16000 };
 
   const num = (raw: string | undefined, fallback: number) => {
     const n = Number(raw);
