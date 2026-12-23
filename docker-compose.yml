@@ -1,0 +1,36 @@
+services:
+  app:
+    build: .
+    image: atoms-demo:latest
+    container_name: atoms-demo
+    restart: unless-stopped
+    # 单实例约束：运行中的任务和写锁保存在进程内，请勿为该项目扩容多副本。
+    ports:
+      # 默认只监听本机，由宿主机 nginx / caddy 反代并终止 TLS。
+      # 如需直接通过 IP:端口 访问，在 .env 中设置 BIND_ADDR=0.0.0.0（并放行安全组）。
+      - "${BIND_ADDR:-127.0.0.1}:3000:3000"
+    environment:
+      DATABASE_PATH: /data/atoms.db
+      LLM_PROVIDER: ${LLM_PROVIDER:-deepseek}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_FALLBACK_ON_ERROR: ${LLM_FALLBACK_ON_ERROR:-true}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-120000}
+    volumes:
+      - atoms-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  atoms-data:
