@@ -1,6 +1,3 @@
-# syntax=docker/dockerfile:1
-
-# ---------- deps ----------
 FROM node:20-bookworm-slim AS deps
 WORKDIR /app
 # 国内服务器构建时使用镜像源；.npmrc 中已配置 registry

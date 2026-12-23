@@ -6,6 +6,20 @@
 - 演示视频 / 截图：见 [`docs/screenshots/`](docs/screenshots/)
 - 实现思路与取舍：[`docs/实现说明.md`](docs/实现说明.md)
 
+## 界面预览
+
+| 首页 | 对话构建 + 实时预览 |
+| --- | --- |
+| ![首页](docs/screenshots/01-home.png) | ![工作区](docs/screenshots/02-workspace-delivered.png) |
+
+| 活动卡片与工具卡片 | 消息队列 |
+| --- | --- |
+| ![活动卡片](docs/screenshots/03-activity-tool-cards.png) | ![消息队列](docs/screenshots/04-message-queue.png) |
+
+| 版本历史预览 | 移动端 |
+| --- | --- |
+| ![版本历史](docs/screenshots/05-version-history.png) | ![移动端](docs/screenshots/06-mobile.png) |
+
 ## 功能一览
 
 | 能力 | 说明 |
