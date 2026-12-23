@@ -2,7 +2,7 @@
 
 一个可运行的 **Atoms Demo**：通过和智能体团队对话，把一个想法变成可运行、可预览、可回溯的网页应用。
 
-- 在线体验：`https://atoms.fanxudong.dev`（部署后填写）
+- 在线体验：http://121.40.174.143:3000 （当前为演示模式部署；配置 LLM API Key 后自动切换为真实模型）
 - 演示视频 / 截图：见 [`docs/screenshots/`](docs/screenshots/)
 - 实现思路与取舍：[`docs/实现说明.md`](docs/实现说明.md)
 
